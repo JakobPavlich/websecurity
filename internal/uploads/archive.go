@@ -47,6 +47,17 @@ type plannedArchiveEntry struct {
 	document    ExtractedTaxDocument
 }
 
+func isInsideDirectory(directory, candidatePath string) bool {
+	relativePath, err := filepath.Rel(directory, candidatePath)
+	if err != nil ||
+		relativePath == "." ||
+		relativePath == ".." ||
+		strings.HasPrefix(relativePath, ".."+string(filepath.Separator)) {
+		return false
+	}
+	return true
+}
+
 func ExtractTaxDocumentArchive(encryptionKeyring Keyring, contents []byte, extractionDirectory string) (ExtractedTaxDocumentArchive, error) {
 	archiveReader, err := zip.NewReader(bytes.NewReader(contents), int64(len(contents)))
 	if err != nil {
@@ -70,6 +81,13 @@ func ExtractTaxDocumentArchive(encryptionKeyring Keyring, contents []byte, extra
 		entryDestination := filepath.Join(importDirectory, entry.Name)
 		if isIgnoredArchiveEntry(entry.Name) {
 			continue
+		}
+		containsBackslash := strings.Contains(entry.Name, "\\")
+		isAbsolute := filepath.IsAbs(entry.Name)
+		isInsideDir := isInsideDirectory(importDirectory, entryDestination)
+		isSymlink := entry.Mode()&os.ModeSymlink != 0
+		if containsBackslash || isAbsolute || !isInsideDir || isSymlink {
+			return ExtractedTaxDocumentArchive{}, errors.New("rejected entry")
 		}
 		if strings.HasSuffix(entry.Name, "/") {
 			plannedEntries = append(plannedEntries, plannedArchiveEntry{directory: true, destination: entryDestination})
