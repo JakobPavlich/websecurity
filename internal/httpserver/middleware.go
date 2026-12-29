@@ -9,6 +9,7 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -27,6 +28,31 @@ func applyMiddleware(handler http.Handler, middlewareChain ...middleware) http.H
 		handler = currentMiddleware(handler)
 	}
 	return handler
+}
+
+func originCheck(origin string, tmplRenderer *templates.Renderer, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(responseWriter http.ResponseWriter, request *http.Request) {
+		if request.Method != "POST" {
+			next.ServeHTTP(responseWriter, request)
+			return
+		}
+		headerOrigin := request.Header.Get("Origin")
+		if headerOrigin == "" {
+			refererURL := request.Header.Get("Referer")
+			parsedURL, err := url.Parse(refererURL)
+			if err == nil {
+				headerOrigin = parsedURL.Scheme + "://" + parsedURL.Host
+			}
+
+		}
+		if origin != headerOrigin {
+			if err := httpx.RespondWithErrorPage(responseWriter, tmplRenderer, 403, "Access forbidden", "403 Forbidden"); err != nil {
+				http.Error(responseWriter, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+			}
+			return
+		}
+		next.ServeHTTP(responseWriter, request)
+	})
 }
 
 func contentTypeOptions(next http.Handler) http.Handler {
