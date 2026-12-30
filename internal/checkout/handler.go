@@ -83,6 +83,17 @@ func (handler *Handler) Submit(responseWriter http.ResponseWriter, request *http
 	if !ok {
 		return
 	}
+	clientToken, err := httpx.FormValue(request, "csrfToken")
+	if err != nil {
+		handler.errorPage(responseWriter, 403, "403 Forbidden", "")
+		return
+	}
+	match := sessions.CSRFTokensMatch(current.Session.CSRFToken, clientToken)
+	if !match {
+		handler.errorPage(responseWriter, 403, "403 Forbidden", "")
+		return
+	}
+
 	items, err := handler.cartStore.ListItems(request.Context(), current.User.ID)
 	if err != nil {
 		handler.internalError(responseWriter, request, err)
@@ -100,6 +111,7 @@ func (handler *Handler) Submit(responseWriter http.ResponseWriter, request *http
 	if !valid {
 		return
 	}
+
 	if shippingDetails.Name == "" || shippingDetails.Address == "" || shippingDetails.City == "" || shippingDetails.Region == "" || shippingDetails.PostalCode == "" {
 		handler.renderCheckoutError(responseWriter, request, http.StatusBadRequest, current, items, "All shipping fields are required")
 		return
