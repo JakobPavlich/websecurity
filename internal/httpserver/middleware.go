@@ -55,6 +55,13 @@ func originCheck(origin string, tmplRenderer *templates.Renderer, next http.Hand
 	})
 }
 
+func strictOriginWhenCrossOrigin(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(responseWriter http.ResponseWriter, request *http.Request) {
+		responseWriter.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		next.ServeHTTP(responseWriter, request)
+	})
+}
+
 func contentTypeOptions(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(responseWriter http.ResponseWriter, request *http.Request) {
 		responseWriter.Header().Set("X-Content-Type-Options", "nosniff")
