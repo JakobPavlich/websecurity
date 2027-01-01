@@ -26,6 +26,21 @@ type orderItemResponse struct {
 	PriceCents  int64  `json:"price_cents"`
 }
 
+type productResponse struct {
+	ID          int64  `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	ImagePath   string `json:"image_path"`
+	PriceCents  int64  `json:"price_cents"`
+}
+
+type orderResponse struct {
+	ID         int64  `json:"id"`
+	Status     string `json:"status"`
+	TotalCents int64  `json:"total_cents"`
+	CreatedAt  string `json:"created_at"`
+}
+
 type Handler struct {
 	accountStore      *accounts.Store
 	orderStore        *orders.Store
@@ -52,7 +67,16 @@ func (handler *Handler) AccountOrders(responseWriter http.ResponseWriter, reques
 		handler.internalError(responseWriter, request, err)
 		return
 	}
-	httpx.RespondWithJSON(responseWriter, http.StatusOK, map[string]any{"orders": orders})
+	var responseOrders []orderResponse
+	for _, order := range orders {
+		responseOrders = append(responseOrders, orderResponse{
+			order.ID,
+			order.Status,
+			order.TotalCents,
+			order.CreatedAt,
+		})
+	}
+	httpx.RespondWithJSON(responseWriter, http.StatusOK, map[string]any{"orders": responseOrders})
 }
 
 func (handler *Handler) Order(responseWriter http.ResponseWriter, request *http.Request) {
@@ -74,6 +98,11 @@ func (handler *Handler) Order(responseWriter http.ResponseWriter, request *http.
 		httpx.RespondWithJSON(responseWriter, http.StatusNotFound, map[string]string{"error": "Order not found"})
 		return
 	}
+	var responseOrder orderResponse
+	responseOrder.ID = order.ID
+	responseOrder.CreatedAt = order.CreatedAt
+	responseOrder.Status = order.Status
+	responseOrder.TotalCents = order.TotalCents
 	items, err := handler.orderStore.ListItems(request.Context(), order.ID)
 	if err != nil {
 		handler.internalError(responseWriter, request, err)
@@ -83,18 +112,28 @@ func (handler *Handler) Order(responseWriter http.ResponseWriter, request *http.
 	for _, item := range items {
 		itemResponses = append(itemResponses, orderItemResponse{ProductID: item.ProductID, ProductName: item.ProductName, Quantity: item.Quantity, PriceCents: item.PriceCents})
 	}
-	httpx.RespondWithJSON(responseWriter, http.StatusOK, map[string]any{"order": order, "items": itemResponses})
+	httpx.RespondWithJSON(responseWriter, http.StatusOK, map[string]any{"order": responseOrder, "items": itemResponses})
 }
 
 func (handler *Handler) Products(responseWriter http.ResponseWriter, request *http.Request) {
-	products, err := handler.productStore.ListAllProducts(request.Context())
+	products, err := handler.productStore.ListProducts(request.Context(), handler.maxProductResults)
 	if err != nil {
 		handler.internalError(responseWriter, request, err)
 		return
 	}
+	var responseProducts []productResponse
+	for _, product := range products {
+		responseProducts = append(responseProducts, productResponse{
+			product.ID,
+			product.Name,
+			product.Description,
+			product.ImagePath,
+			product.CostCents,
+		})
+	}
 	responseWriter.Header().Set("Access-Control-Allow-Origin", "*")
 	// responseWriter.Header().Set("Access-Control-Allow-Credentials", "false")
-	httpx.RespondWithJSON(responseWriter, http.StatusOK, map[string]any{"products": products})
+	httpx.RespondWithJSON(responseWriter, http.StatusOK, map[string]any{"products": responseProducts})
 }
 
 func (handler *Handler) OptionsProducts(responseWriter http.ResponseWriter, request *http.Request) {
